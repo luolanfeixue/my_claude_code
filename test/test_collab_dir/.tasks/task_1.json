@@ -1,0 +1,15 @@
+{
+  "id": 1,
+  "subject": "扫描代码库安全漏洞",
+  "description": "SCA + SAST 全量扫描",
+  "status": "completed",
+  "blockedBy": [],
+  "blocks": [
+    2
+  ],
+  "owner": "scanner",
+  "claim_role": "scanner",
+  "required_role": "",
+  "claimed_at": 1784604379.227034,
+  "claim_source": "auto"
+}

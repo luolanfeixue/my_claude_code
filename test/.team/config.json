@@ -1,0 +1,20 @@
+{
+  "team_name": "default",
+  "members": [
+    {
+      "name": "产品经理",
+      "role": "product_manager",
+      "status": "shutdown"
+    },
+    {
+      "name": "开发人员",
+      "role": "coder",
+      "status": "shutdown"
+    },
+    {
+      "name": "测试人员",
+      "role": "tester",
+      "status": "shutdown"
+    }
+  ]
+}

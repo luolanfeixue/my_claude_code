@@ -1,0 +1,13 @@
+{
+  "id": 2,
+  "subject": "修复高危漏洞",
+  "description": "基于扫描结果生成补丁",
+  "status": "completed",
+  "blockedBy": [],
+  "blocks": [],
+  "owner": "fixer",
+  "claim_role": "fixer",
+  "required_role": "",
+  "claimed_at": 1784604379.2372348,
+  "claim_source": "auto"
+}

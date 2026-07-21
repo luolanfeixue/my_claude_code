@@ -1,0 +1,11 @@
+{
+  "request_id": "req_e398f221",
+  "kind": "plan_approval",
+  "from": "bob",
+  "to": "lead",
+  "status": "rejected",
+  "plan": "重构认证模块, 拆为 3 个 PR",
+  "created_at": 1784604188.111274,
+  "feedback": "风险太高, 先出 RFC",
+  "responded_at": 1784604188.1115048
+}

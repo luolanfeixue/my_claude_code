@@ -1,0 +1,8 @@
+{
+  "request_id": "req_eb40eb55",
+  "kind": "shutdown",
+  "from": "lead",
+  "to": "bob",
+  "status": "pending",
+  "created_at": 1784604188.111628
+}

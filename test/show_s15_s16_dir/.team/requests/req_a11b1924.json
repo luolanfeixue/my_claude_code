@@ -1,0 +1,9 @@
+{
+  "request_id": "req_a11b1924",
+  "kind": "shutdown",
+  "from": "lead",
+  "to": "alice",
+  "status": "approved",
+  "created_at": 1784604188.110955,
+  "responded_at": 1784604188.1112041
+}

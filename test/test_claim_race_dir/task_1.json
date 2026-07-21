@@ -1,0 +1,13 @@
+{
+  "id": 1,
+  "subject": "竞争任务",
+  "description": "",
+  "status": "in_progress",
+  "blockedBy": [],
+  "blocks": [],
+  "owner": "scanner",
+  "claim_role": "scanner",
+  "required_role": "",
+  "claimed_at": 1784604379.260479,
+  "claim_source": "manual"
+}

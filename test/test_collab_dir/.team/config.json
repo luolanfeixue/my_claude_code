@@ -1,0 +1,15 @@
+{
+  "team_name": "default",
+  "members": [
+    {
+      "name": "scanner",
+      "role": "scanner",
+      "status": "working"
+    },
+    {
+      "name": "fixer",
+      "role": "fixer",
+      "status": "working"
+    }
+  ]
+}

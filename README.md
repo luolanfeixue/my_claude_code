@@ -88,6 +88,8 @@ my_claude_code/
 │   └── test/              # 每章对应的测试与运行产物
 ├── mini_agent_loop/       # 渐进式 demo（v1 计算器 → v10 规划）
 ├── mini_tool_use/         # 工具使用 demo
+├── mini_open_claw/        # OpenClaw 网关架构教学（s01-s10）
+├── lang_graph_run/        # LangGraph 学习示例
 └── .env                   # 本地环境变量（不入库）
 ```
 
@@ -101,10 +103,17 @@ pip install anthropic python-dotenv requests
 #    ANTHROPIC_API_KEY=your_key_here
 
 # 3. 启动整合版 agent
+<<<<<<< HEAD
 python mini_cluade_code/src/cli.py
 
 # 4. 跑某一章的渐进式 demo
 python mini_agent_loop/v1_calculator.py
+=======
+python mini_agent/cli.py
+
+# 4. 跑某一章的渐进式 demo
+python demo_mini_agent/v1_calculator.py
+>>>>>>> a38e0be (Initial commit: mini Claude Code-style agent teaching project)
 ```
 
 ## 推荐学习动作

@@ -1,0 +1,2 @@
+{"event": "task.claimed", "task_id": 1, "owner": "scanner", "role": "scanner", "source": "auto", "ts": 1784604379.227315}
+{"event": "task.claimed", "task_id": 2, "owner": "fixer", "role": "fixer", "source": "auto", "ts": 1784604379.2397199}

@@ -1,0 +1,2 @@
+{"type": "message", "from": "lead", "to": "alice", "content": "请实现登录功能", "timestamp": 1784604188.110613}
+{"type": "shutdown_request", "from": "lead", "to": "alice", "content": "请优雅关机 (graceful shutdown)", "timestamp": 1784604188.111062, "request_id": "req_a11b1924"}
