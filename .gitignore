@@ -1,0 +1,10 @@
+.DS_Store
+.claude/settings.local.json
+.claude/scheduled_tasks.lock
+.claude/projects/
+.claude/worktrees/
+.claude/memory/
+*.pyc
+__pycache__
+node_modules/
+.obsidian/

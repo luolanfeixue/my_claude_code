@@ -1,0 +1,13 @@
+{
+  "dependencies": ["."],
+  "graphs": {
+    "subgraph": "./01_subgraph.py:main_app",
+    "parallel_fanout": "./02_parallel_fanout.py:app",
+    "send_dynamic": "./03_send_dynamic.py:app",
+    "checkpointer": "./04_checkpointer.py:mem_app",
+    "human_in_the_loop": "./05_human_in_the_loop.py:app",
+    "streaming": "./06_streaming.py:app",
+    "customer_support_agent": "./07_customer_support_agent.py:app"
+  },
+  "env": "../.env"
+}
