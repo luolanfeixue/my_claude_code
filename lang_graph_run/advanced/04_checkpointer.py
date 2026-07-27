@@ -90,6 +90,9 @@ print("第 1 次 invoke 完成")
 # 看历史: 列出所有 checkpoint
 print("\ncheckpoint 历史 (从新到旧):")
 for i, snap in enumerate(sql_app.get_state_history(cfg2)):
+    # 跳过根 checkpoint (还没跑任何节点, values 里没有 n 这个 key)
+    if "n" not in snap.values:
+        continue
     cp_id = snap.config["configurable"].get("checkpoint_id", "N/A")
     print(f"  [{i}] {cp_id[:20]}... -> n={snap.values['n']}, log={snap.values['log']}")
 

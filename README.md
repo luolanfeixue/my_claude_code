@@ -103,17 +103,10 @@ pip install anthropic python-dotenv requests
 #    ANTHROPIC_API_KEY=your_key_here
 
 # 3. 启动整合版 agent
-<<<<<<< HEAD
 python mini_cluade_code/src/cli.py
 
 # 4. 跑某一章的渐进式 demo
 python mini_agent_loop/v1_calculator.py
-=======
-python mini_agent/cli.py
-
-# 4. 跑某一章的渐进式 demo
-python demo_mini_agent/v1_calculator.py
->>>>>>> a38e0be (Initial commit: mini Claude Code-style agent teaching project)
 ```
 
 ## 推荐学习动作

@@ -1,0 +1,1 @@
+{"t": 1784863809.047177, "kind": "llm", "data": {"stop": "end_turn", "usage": {"cache_creation": null, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0, "input_tokens": 4290, "output_tokens": 304, "server_tool_use": null, "service_tier": null}}}
