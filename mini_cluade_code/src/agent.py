@@ -308,6 +308,28 @@ class MiniAgent:
             )
             self.messages.append({"role": "user", "content": text})
 
+    def _drain_lead_inbox(self):
+        """s15: 排空主 agent (lead) 的邮箱，注入队友发来的消息。
+
+        队友通过 send_to_teammate(name="lead", ...) 发来的消息，
+        会写入 .team/inbox/lead.jsonl，主 agent 在每轮调模型前 poll 一次。
+        """
+        if not self.ctx.teammate_manager:
+            return
+        inbox_msgs = self.ctx.teammate_manager.read_inbox("lead")
+        if not inbox_msgs:
+            return
+        for m in inbox_msgs:
+            msg_type = m.get("type", "message")
+            sender = m.get("from", "unknown")
+            content = m.get("content", "")
+            request_id = m.get("request_id", "")
+            rid_hint = f" [request_id: {request_id}]" if request_id else ""
+            self.messages.append({
+                "role": "user",
+                "content": f"[队友消息 from={sender} type={msg_type}{rid_hint}] {content}",
+            })
+
     def _inject_todo_reminder(self):
         """s03: 如果连续几轮没更新计划，注入提醒。"""
         if not self.ctx.todo_manager:
@@ -427,6 +449,8 @@ class MiniAgent:
         """主循环调用模型前的准备工作。"""
         # s13: 先排空后台任务通知
         self._drain_notifications()
+        # s15: 排空主 agent 邮箱，接收队友消息
+        self._drain_lead_inbox()
         # s03: 再检查是否需要 todo 提醒
         self._inject_todo_reminder()
 
