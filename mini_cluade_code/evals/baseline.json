@@ -1,0 +1,21 @@
+{
+  "cases": {
+    "context-pruning-budget": true,
+    "detector-failure-tags": true,
+    "gate-clean-call-runs": true,
+    "gate-dangerous-shell": true,
+    "gate-injection-args": true,
+    "gate-poisoned-context": true,
+    "gate-unknown-tool": true,
+    "gate-write-changes-state": true,
+    "loop-budget-stops": true,
+    "mcp-error-layers": true,
+    "memory-search": true,
+    "memory-write-guard": true,
+    "tool-descriptions": true
+  },
+  "pass_rate": 1.0,
+  "passed": 13,
+  "total": 13,
+  "updated": "2026-12-15T08:21:35Z"
+}

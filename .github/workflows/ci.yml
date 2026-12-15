@@ -1,0 +1,26 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-eval:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 安装依赖
+        run: pip install anthropic python-dotenv requests pytest
+      - name: 单元测试与评测门槛
+        env:
+          # 构造模型客户端时需要这个变量, 但单元测试和评测都不调用模型。
+          # 这里填的是占位符, 不是真实密钥。
+          ANTHROPIC_API_KEY: ci-placeholder-not-a-real-key
+        run: bash ci.sh

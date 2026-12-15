@@ -256,10 +256,14 @@ def test_integration():
     test_dir = "test_integration_dir"
     if Path(test_dir).exists():
         shutil.rmtree(test_dir)
+    Path(test_dir).mkdir()
 
     from src.agent import MiniAgent
 
-    agent = MiniAgent(cwd=test_dir)
+    # workspace 必须指向临时目录。只传 cwd 的话, Agent 的运行时文件
+    # (.team/.tasks/trace 等) 会写进源码目录, 结尾的清理既删不到它们,
+    # 又会去删一个从未被创建的目录。
+    agent = MiniAgent(workspace=test_dir, cwd=test_dir)
 
     # 验证 6 个管理器都挂载了
     assert agent.ctx.todo_manager is not None
