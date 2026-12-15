@@ -20,7 +20,7 @@ from requests import session
 from .budget import Budget
 from .trace import Trace
 from .compress import compress_if_long
-from .approve import approve, PermissionSystem
+from .approve import approve, PermissionSystem, READ_ONLY_TOOLS
 from .context import ToolUseContext, TrackedTool
 from .hook import HookRunner, EXIT_BLOCK, EXIT_INJECT, EXIT_CONTINUE
 from .memory import MemoryStore, MEMORY_TOOLS
@@ -32,6 +32,8 @@ from .recovery import (
 )
 from .mcp import MCPManager, MCPClient, PluginLoader, route_tool, prefixed_name
 from .tools import TOOLS, run_tool, partition_tool_calls, make_result
+from .context_engine import ContextEngine
+from .injection_guard import make_injection_guard, tag_message, source_of, message_text
 from .todo import TodoManager
 from .task import TaskManager
 from .background import BackgroundManager
@@ -55,7 +57,8 @@ class MiniAgent:
     def __init__(self, system="", tools=None, budget=None,
                  trace=None, dangerous=None, max_steps=20,
                  workspace=None, cwd=None, skills_dir=None,
-                 permission_mode="default", permissions_path=None):
+                 permission_mode="default", permissions_path=None,
+                 injection_guard: bool = True):
         self.client = Anthropic(base_url="https://dashscope.aliyuncs.com/apps/anthropic")
         
         # workspace: 持久化文件根目录 (.team / .tasks / .runtime-tasks 一律在此)
@@ -92,6 +95,11 @@ class MiniAgent:
         # s19: 合并 self.tools (native + mcp), 让 system prompt 和 API payload 都能看到 mcp 工具
         mcp_tools = self.ctx.mcp_manager.get_all_tool_specs()
         self.tools = base_tools + mcp_tools
+
+        # 11·05: 上下文工程引擎 (工具剪枝 / 相关性过滤 / lost-in-middle 重排 / 每成分预算)
+        # 注意: self.tools 保持全量 (system prompt 与直接 build_api_payload 仍用全量);
+        #       剪枝只发生在 live payload 准备 (_payload_tools), 不改动 self.tools。
+        self.context_engine = ContextEngine()
 
         # s10: System Prompt - 用 6 段 builder 组装 (s05+s09+s19 都汇入这里)
         from datetime import datetime
@@ -149,6 +157,16 @@ class MiniAgent:
 
         # s08: Hook 系统 - 工具调用前后插入扩展行为
         self.ctx.hook_runner = HookRunner()
+
+        # 14·27: PVE 注入护栏 — 每次工具调用前、动作真正执行前校验。
+        # 参数里有注入 -> 拒绝; 上下文被投毒时调有后果的工具 -> 拒绝, 只读工具放行并记录。
+        if injection_guard:
+            self.ctx.hook_runner.register("PreToolUse", make_injection_guard(
+                context_items=self._context_items,
+                allowed_tools={t["name"] for t in self.tools},
+                read_only_tools=READ_ONLY_TOOLS | {"get_memory", "list_memories"},
+                trace=self.trace.log,
+            ))
 
         # s11: 错误恢复状态
         self.recovery_state = RecoveryState()
@@ -306,7 +324,8 @@ class MiniAgent:
                 f"[后台任务 {n['task_id']}] {n['status']} - {n['preview']}"
                 for n in notifications
             )
-            self.messages.append({"role": "user", "content": text})
+            # 14·27: 后台任务的输出是工具产出的内容, 不是用户说的话
+            self.messages.append(tag_message({"role": "user", "content": text}, "tool"))
 
     def _drain_lead_inbox(self):
         """s15: 排空主 agent (lead) 的邮箱，注入队友发来的消息。
@@ -325,10 +344,11 @@ class MiniAgent:
             content = m.get("content", "")
             request_id = m.get("request_id", "")
             rid_hint = f" [request_id: {request_id}]" if request_id else ""
-            self.messages.append({
+            # 14·27: 队友发来的消息属于检索到的外部内容, 标记来源以区别于用户
+            self.messages.append(tag_message({
                 "role": "user",
                 "content": f"[队友消息 from={sender} type={msg_type}{rid_hint}] {content}",
-            })
+            }, "teammate"))
 
     def _inject_todo_reminder(self):
         """s03: 如果连续几轮没更新计划，注入提醒。"""
@@ -337,7 +357,8 @@ class MiniAgent:
         self.ctx.todo_manager.tick()
         if self.ctx.todo_manager.should_remind():
             reminder = self.ctx.todo_manager.get_reminder()
-            self.messages.append({"role": "user", "content": reminder})
+            # 14·27: 这是运行时自己的提醒, 内容固定, 属于可信的系统消息
+            self.messages.append(tag_message({"role": "user", "content": reminder}, "system"))
 
     def _load_plugins_to_mcp(self, workspace: str):
         """s19: 扫描 .claude-plugin/plugin.json, 注册到 MCPManager.
@@ -373,7 +394,8 @@ class MiniAgent:
         payload = build_api_payload(
             system_prompt=self.system,
             raw_messages=self.messages,
-            tools=self.tools,
+            tools=self._payload_tools(),
+            attachments=self._payload_attachments(),
             reminders=self._collect_reminders(),
             model=MODEL,
         )
@@ -397,7 +419,8 @@ class MiniAgent:
                         payload = build_api_payload(
                             system_prompt=self.system,
                             raw_messages=self.messages,
-                            tools=self.tools,
+                            tools=self._payload_tools(),
+                            attachments=self._payload_attachments(),
                             reminders=self._collect_reminders(),
                             model=MODEL,
                         )
@@ -425,7 +448,8 @@ class MiniAgent:
                     payload = build_api_payload(
                         system_prompt=self.system,
                         raw_messages=self.messages,
-                        tools=self.tools,
+                        tools=self._payload_tools(),
+                        attachments=self._payload_attachments(),
                         reminders=self._collect_reminders(),
                         model=MODEL,
                     )
@@ -454,6 +478,76 @@ class MiniAgent:
         # s03: 再检查是否需要 todo 提醒
         self._inject_todo_reminder()
 
+    # ------------------------------------------------------------------
+    # 11·05: 上下文工程 — live payload 准备 (剪枝 / 预算 / 过滤 / 重排)
+    # ------------------------------------------------------------------
+
+    def _latest_user_query(self) -> str:
+        """取最近一条用户文本, 作为意图分类/相关性打分的 query。"""
+        for m in reversed(self.messages):
+            if m.get("role") != "user":
+                continue
+            c = m.get("content")
+            if isinstance(c, str) and c.strip():
+                return c
+            if isinstance(c, list):
+                txt = " ".join(b.get("text", "") for b in c
+                               if isinstance(b, dict) and b.get("type") == "text")
+                if txt.strip():
+                    return txt
+        return ""
+
+    def _used_tool_names(self) -> set:
+        """消息历史里已调用过的工具名 — 剪枝时强制保留, 保证 tool_use 历史合法。"""
+        names = set()
+        for m in self.messages:
+            c = m.get("content")
+            if isinstance(c, list):
+                for b in c:
+                    if isinstance(b, dict) and b.get("type") == "tool_use":
+                        names.add(b.get("name"))
+        return names
+
+    def _memory_attachments(self) -> list:
+        """把长期记忆取成 {name, body} 附件, 供相关性过滤 + 重排。"""
+        store = self.ctx.memory_store
+        atts = []
+        if store:
+            for m in store.list_memories():
+                full = store.get(m["name"])
+                if full:
+                    atts.append({"name": m["name"], "body": full.get("body", "")})
+        return atts
+
+    def _payload_tools(self) -> list:
+        """按当前 query 剪枝工具 + 每成分预算报告 (记入 trace)。"""
+        query = self._latest_user_query()
+        result = self.context_engine.assemble(
+            query, self.tools, system_prompt=self.system,
+            history_text=json.dumps(self.messages, ensure_ascii=False),
+            keep_names=self._used_tool_names(),
+        )
+        self.trace.log("context_budget", {
+            "query": query[:80],
+            "tools_before": result["tools_before"],
+            "tools_after": result["tools_after"],
+            "utilization": round(result["budget"].utilization(), 4),
+            "waste": result["waste"],
+        })
+        return result["tools"]
+
+    def _payload_attachments(self) -> list:
+        """记忆附件按 query 做 相关性过滤 + lost-in-middle 重排。"""
+        return self.context_engine.prepare_attachments(
+            self._memory_attachments(), self._latest_user_query())
+
+    def _context_items(self) -> list:
+        """14·27: 当前上下文里的 (来源, 文本), 供注入校验器判断哪些内容不可信。"""
+        items = [(source_of(m), message_text(m)) for m in self.messages]
+        items += [("retrieved_memory", a.get("body", ""))
+                  for a in self._payload_attachments()]
+        return items
+
     def run(self, user_msg):
         self.messages.append({"role": "user", "content": user_msg})
         while True:
@@ -471,7 +565,7 @@ class MiniAgent:
             # : 分批并发执行工具
             tool_blocks = [b for b in r.content if b.type == "tool_use"]
             tool_results = self._execute_tools(tool_blocks)
-            self.messages.append({"role": "user", "content": tool_results})
+            self.messages.append(tag_message({"role": "user", "content": tool_results}, "tool"))
 
     def run_stream(self, user_msg):
         """流式版本"""
@@ -490,7 +584,8 @@ class MiniAgent:
             payload = build_api_payload(
                 system_prompt=self.system,
                 raw_messages=self.messages,
-                tools=self.tools,
+                tools=self._payload_tools(),
+                attachments=self._payload_attachments(),
                 reminders=self._collect_reminders(),
                 model=MODEL,
             )
@@ -512,7 +607,7 @@ class MiniAgent:
 
             tool_blocks = [b for b in final.content if b.type == "tool_use"]
             tool_results = self._execute_tools(tool_blocks)
-            self.messages.append({"role": "user", "content": tool_results})
+            self.messages.append(tag_message({"role": "user", "content": tool_results}, "tool"))
 
 
 # ---------------------------------------------------------------------------
