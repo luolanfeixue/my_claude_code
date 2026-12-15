@@ -47,6 +47,144 @@ def parse_prefixed_name(name: str) -> Optional[tuple[str, str]]:
 
 
 # ---------------------------------------------------------------------------
+# 13·06 协议层: 无状态 JSON-RPC + 每请求 _meta (modern MCP 2026-07-28)
+# ---------------------------------------------------------------------------
+
+PROTOCOL_VERSION = "2026-07-28"
+SUPPORTED_VERSIONS = [PROTOCOL_VERSION]
+VERSION_KEY = "io.modelcontextprotocol/protocolVersion"
+CAPABILITIES_KEY = "io.modelcontextprotocol/clientCapabilities"
+CLIENT_INFO_KEY = "io.modelcontextprotocol/clientInfo"
+SERVER_INFO_KEY = "io.modelcontextprotocol/serverInfo"
+
+
+class MockMCPServer:
+    """无状态 JSON-RPC 服务器 (教学版, 不启真实进程).
+
+    核心不变量 (13·06):
+      - 每个请求独立校验, 绝不从连接/上一个请求推断版本或能力。
+      - 协议错走 error 信封 (带 code); 工具错走 result 内 isError。
+      - 成功结果带 resultType=complete + serverInfo。
+      - tools/list 确定性排序 + 缓存提示。
+      - server/discover 不是门槛, 客户端可直接 tools/list。
+    """
+
+    def __init__(self, name: str, handlers: dict,
+                 capabilities: dict = None, needs_auth: bool = False):
+        self.name = name
+        self.server_info = {"name": name, "version": "1.0.0"}
+        self._handlers = handlers
+        self._capabilities = capabilities or {"tools": {"listChanged": False}}
+        self._needs_auth = needs_auth
+
+    # ---------- 入口: 处理一个 JSON-RPC 请求 ----------
+
+    def handle(self, request: dict) -> Optional[dict]:
+        """处理一个请求, 返回响应; 通知 (无 id) 返回 None。"""
+        if "id" not in request:
+            return None  # 通知, 不期望响应
+        invalid = self._validate(request)
+        if invalid is not None:
+            return invalid
+        request_id = request["id"]
+        method = request["method"]
+        params = request.get("params", {})
+
+        if method == "server/discover":
+            result = self._complete_result({
+                "supportedVersions": SUPPORTED_VERSIONS.copy(),
+                "capabilities": self._capabilities.copy(),
+                "instructions": f"Server {self.name}: mock tools.",
+            }, ttl_ms=3_600_000, cache_scope="public")
+        elif method == "tools/list":
+            tools = sorted(
+                [{"name": n, "description": f"Mock tool {n} from {self.name}.",
+                  "inputSchema": {"type": "object", "properties": {}, "required": []}}
+                 for n in self._handlers],
+                key=lambda t: t["name"],
+            )
+            result = self._complete_result({"tools": tools}, ttl_ms=30_000, cache_scope="public")
+        elif method == "tools/call":
+            result = self._call_tool(params)
+        else:
+            return self._rpc_error(request_id, -32601, f"Method not found: {method}")
+        return {"jsonrpc": "2.0", "id": request_id, "result": result}
+
+    # ---------- 每请求校验 (只看当前请求) ----------
+
+    def _validate(self, request: dict) -> Optional[dict]:
+        request_id = request.get("id")
+        if request.get("jsonrpc") != "2.0" or not isinstance(request.get("method"), str):
+            return self._rpc_error(request_id, -32600, "Invalid Request")
+        params = request.get("params")
+        if not isinstance(params, dict):
+            return self._rpc_error(request_id, -32602, "params must be an object")
+        meta = params.get("_meta")
+        if not isinstance(meta, dict):
+            return self._rpc_error(request_id, -32602, "params._meta is required")
+        version = meta.get(VERSION_KEY)
+        if not isinstance(version, str):
+            return self._rpc_error(request_id, -32602, f"{VERSION_KEY} is required")
+        if version not in SUPPORTED_VERSIONS:
+            return self._rpc_error(request_id, -32022, "Unsupported protocol version",
+                                   {"requested": version, "supported": SUPPORTED_VERSIONS.copy()})
+        if not isinstance(meta.get(CAPABILITIES_KEY), dict):
+            return self._rpc_error(request_id, -32602, f"{CAPABILITIES_KEY} is required")
+        # clientInfo 建议填, 非必填; 填了就要格式正确
+        info = meta.get(CLIENT_INFO_KEY)
+        if info is not None and (
+            not isinstance(info, dict)
+            or not isinstance(info.get("name"), str)
+            or not isinstance(info.get("version"), str)
+        ):
+            return self._rpc_error(request_id, -32602, f"{CLIENT_INFO_KEY} is malformed")
+        # 每请求授权 (生命周期第 7 步): handler 运行前先验
+        if self._needs_auth and not meta.get("authorization"):
+            return self._rpc_error(request_id, -32001, "Authorization required")
+        return None
+
+    # ---------- tools/call: 工具错走 result.isError ----------
+
+    def _call_tool(self, params: dict) -> dict:
+        name = params.get("name")
+        arguments = params.get("arguments", {})
+        handler = self._handlers.get(name)
+        if not handler:
+            return self._complete_result({
+                "content": [{"type": "text", "text": f"Unknown tool: {name}"}],
+                "isError": True,
+            })
+        try:
+            out = handler(arguments)
+            text = out if isinstance(out, str) else json.dumps(out)
+            return self._complete_result({
+                "content": [{"type": "text", "text": text}], "isError": False,
+            })
+        except Exception as e:
+            return self._complete_result({
+                "content": [{"type": "text", "text": f"MCP tool {name} error: {e}"}],
+                "isError": True,
+            })
+
+    # ---------- 结果/错误信封 ----------
+
+    def _complete_result(self, payload: dict, ttl_ms: int = None,
+                         cache_scope: str = None) -> dict:
+        result = {"resultType": "complete", **payload,
+                  "_meta": {SERVER_INFO_KEY: self.server_info.copy()}}
+        if ttl_ms is not None:
+            result["ttlMs"] = ttl_ms
+            result["cacheScope"] = cache_scope or "private"
+        return result
+
+    def _rpc_error(self, request_id, code: int, message: str, data=None) -> dict:
+        error = {"code": code, "message": message}
+        if data is not None:
+            error["data"] = data
+        return {"jsonrpc": "2.0", "id": request_id, "error": error}
+
+
+# ---------------------------------------------------------------------------
 # 6 层能力地图 (s19a)
 # ---------------------------------------------------------------------------
 
@@ -135,6 +273,13 @@ class MCPClient:
             CapabilityKind.PROMPTS: [],
             CapabilityKind.ELICITATION: [],
         }
+        # 13·06: 内置一个无状态 JSON-RPC 服务器 (mock 传输的对端)
+        self._server = MockMCPServer(
+            name=config.name, handlers=self._handlers, needs_auth=config.needs_auth,
+        )
+        # 客户端自报身份 (建议填, 非凭据)
+        self._client_info = {"name": "mini-claude-client", "version": "1.0.0"}
+        self._next_id = 0
 
     # ---------- Connection State Layer ----------
 
@@ -161,39 +306,76 @@ class MCPClient:
     def list_tools(self) -> list[str]:
         return self._capabilities[CapabilityKind.TOOLS]
 
-    # ---------- 调用层 ----------
+    # ---------- 调用层 (13·06: 内部走 JSON-RPC, 对外 envelope 不变) ----------
+
+    def _build_request(self, method: str, params: dict = None, *,
+                       version: str = PROTOCOL_VERSION,
+                       capabilities: dict = None,
+                       include_client_info: bool = True) -> dict:
+        """构造一个自描述请求: 每次都重新带上 _meta (版本+能力+身份)。"""
+        self._next_id += 1
+        meta = {
+            VERSION_KEY: version,
+            CAPABILITIES_KEY: {} if capabilities is None else capabilities,
+        }
+        if include_client_info:
+            meta[CLIENT_INFO_KEY] = self._client_info.copy()
+        body = dict(params or {})
+        body["_meta"] = meta
+        return {"jsonrpc": "2.0", "id": self._next_id, "method": method, "params": body}
+
+    def discover(self) -> dict:
+        """调 server/discover 拿回版本/能力/说明。不是门槛, 可直接 tools/list。"""
+        request = self._build_request("server/discover")
+        response = self._server.handle(request)
+        if response and "result" in response:
+            return response["result"]
+        return response or {}
 
     def call_tool(self, name: str, arguments: dict) -> dict:
-        """调外部工具, 返回标准化结果 envelope."""
+        """调外部工具, 返回标准化结果 envelope (对外形状与旧版一致)。
+
+        内部: 构造 JSON-RPC 请求 -> 无状态服务器校验/处理 -> 解析回 envelope。
+        传输层 (state) 只决定能不能送信; 协议校验由服务器每请求独立做。
+        """
+        # 传输生命周期检查 (不是协议 gate)
         if self.state != ConnectionState.CONNECTED:
             return {
                 "ok": False,
                 "content": f"Server {self.config.name} not connected: {self.state.value}",
                 "is_error": True,
             }
-        handler = self._handlers.get(name)
-        if not handler:
+        request = self._build_request("tools/call", {"name": name, "arguments": arguments})
+        response = self._server.handle(request)
+        return self._parse_response(response, name)
+
+    def _parse_response(self, response: Optional[dict], name: str) -> dict:
+        """把 JSON-RPC 响应映射回平铺 envelope。两层错误在这里分流。"""
+        if response is None:
+            return {"ok": False, "content": "No response (notification?)", "is_error": True}
+        # 协议错 (门卫): error 信封
+        if "error" in response:
+            err = response["error"]
             return {
                 "ok": False,
-                "content": f"Tool {name} not found in server {self.config.name}",
+                "content": f"[{err.get('code')}] {err.get('message')}",
                 "is_error": True,
+                "error_code": err.get("code"),
             }
-        try:
-            result = handler(arguments)
-            return {
-                "ok": True,
-                "content": result if isinstance(result, str) else json.dumps(result),
-                "is_error": False,
-                "source": "mcp",
-                "server": self.config.name,
-                "tool": name,
-            }
-        except Exception as e:
-            return {
-                "ok": False,
-                "content": f"MCP tool {name} error: {e}",
-                "is_error": True,
-            }
+        # 结果 (窗口): resultType=complete, 工具错在 isError
+        result = response.get("result", {})
+        is_error = bool(result.get("isError", False))
+        content_blocks = result.get("content", [])
+        text = "\n".join(b.get("text", "") for b in content_blocks if b.get("type") == "text")
+        envelope = {
+            "ok": not is_error,
+            "content": text,
+            "is_error": is_error,
+            "source": "mcp",
+            "server": self.config.name,
+            "tool": name,
+        }
+        return envelope
 
 
 # ---------------------------------------------------------------------------
