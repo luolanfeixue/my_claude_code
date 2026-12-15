@@ -242,40 +242,40 @@ class Teammate:
 TEAMMATE_TOOLS = [
     {
         "name": "spawn_teammate",
-        "description": "Spawn 一个持久队友。队友会在后台独立循环，能反复接活。",
+        "description": "创建一个持久队友并启动它的独立后台循环（队友有自己的上下文和邮箱，能反复接活，直到被关闭）。用于需要长期分工协作的角色，如专职 coder/tester。不要用于一次性的子任务（用 task），也不要用于需要自动认领任务的队友（用 spawn_autonomous_teammate）。",
         "input_schema": {
             "type": "object",
             "properties": {
-                "name": {"type": "string", "description": "队友名字"},
-                "role": {"type": "string", "description": "队友角色 (如 coder/tester)"},
-                "prompt": {"type": "string", "description": "给队友的初始任务"}
+                "name": {"type": "string", "description": "队友名字，团队内唯一；后续发消息、关闭都用它"},
+                "role": {"type": "string", "description": "队友角色，如 coder/tester，决定它的分工"},
+                "prompt": {"type": "string", "description": "给队友的初始任务描述"}
             },
             "required": ["name", "role", "prompt"]
         }
     },
     {
         "name": "send_to_teammate",
-        "description": "向队友发消息。消息会进入对方邮箱，下一轮工作前被读出。",
+        "description": "向一个队友发消息（消息进入对方邮箱，对方下一轮工作前读出；发送后立即返回，不等回复）。用于给队友派新活、同步信息或回应它的请求时。不要用于期待立即拿到执行结果（用 task），也不要用于关闭队友（用 shutdown_teammate 或 request_shutdown）。",
         "input_schema": {
             "type": "object",
             "properties": {
-                "name": {"type": "string", "description": "目标队友名字"},
-                "content": {"type": "string", "description": "消息内容"}
+                "name": {"type": "string", "description": "目标队友名字（须已存在，见 list_teammates）"},
+                "content": {"type": "string", "description": "消息正文"}
             },
             "required": ["name", "content"]
         }
     },
     {
         "name": "list_teammates",
-        "description": "查看团队名册。",
-        "input_schema": {"type": "object", "properties": {}}
+        "description": "列出团队名册：所有队友的名字、角色和状态（working/idle/shutdown）。用于确认队友是否存在、是否还在运行时。不要用于查看任务板（用 task_list），也不要用于查看协议请求（用 list_requests）。",
+        "input_schema": {"type": "object", "properties": {}, "required": []}
     },
     {
         "name": "shutdown_teammate",
-        "description": "请求关闭某个队友。",
+        "description": "直接把一个队友标记为 shutdown（异步生效：队友处理完积压消息后退出；不经过对方同意）。用于 lead 决定立即停用某个队友时。不要用于需要对方确认的优雅关机流程（用 request_shutdown，由对方 respond_shutdown 回应）。",
         "input_schema": {
             "type": "object",
-            "properties": {"name": {"type": "string"}},
+            "properties": {"name": {"type": "string", "description": "要关闭的队友名字（须已存在，见 list_teammates）"}},
             "required": ["name"]
         }
     },

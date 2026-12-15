@@ -153,8 +153,7 @@ def build_system_with_skills(base_system: str, registry: SkillRegistry) -> str:
 SKILL_TOOLS = [
     {
         "name": "load_skill",
-        "description": "按需加载某个 skill 的完整正文。skill 是可复用的领域知识包。"
-                       "调用后，正文会作为 tool_result 注入当前上下文。",
+        "description": "加载一个 skill 的完整正文并注入当前上下文（skill 是可复用的领域知识包；正文作为工具结果返回，名字不存在时返回 <error> 开头的报错）。用于当前任务需要某个领域的详细操作指南、且目录里有对应 skill 时。不要用于浏览有哪些 skill（用 list_skills），也不要用于保存跨会话记忆（用 save_memory）。",
         "input_schema": {
             "type": "object",
             "properties": {
@@ -168,7 +167,7 @@ SKILL_TOOLS = [
     },
     {
         "name": "list_skills",
-        "description": "列出所有可用 skill 的轻量目录 (name + description)。",
-        "input_schema": {"type": "object", "properties": {}}
+        "description": "列出所有可用 skill 的轻量目录（只有 name + description，不含正文）。用于先看有哪些知识包、再决定加载哪个时。不要用于读取 skill 正文（用 load_skill）。",
+        "input_schema": {"type": "object", "properties": {}, "required": []}
     },
 ]

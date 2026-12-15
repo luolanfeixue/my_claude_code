@@ -79,12 +79,13 @@ class TodoManager:
 # 工具 schema
 TODO_TOOL = {
     "name": "todo",
-    "description": "更新当前工作计划。列出当前会话里要做的事情，标记进度。",
+    "description": "整体重写当前会话的工作计划（传入完整清单，替换旧计划；每项含 content 和 status）。用于开始多步任务前列出步骤、或完成一步后标记进度时。不要用于跨会话的持久任务（用 task_create），也不要只传增量——必须传完整清单。",
     "input_schema": {
         "type": "object",
         "properties": {
             "items": {
                 "type": "array",
+                "description": "完整的计划清单，整体替换旧计划；每项是一个对象",
                 "items": {
                     "type": "object",
                     "properties": {
@@ -92,7 +93,7 @@ TODO_TOOL = {
                         "status": {
                             "type": "string",
                             "enum": ["pending", "in_progress", "completed"],
-                            "description": "当前状态"
+                            "description": "当前状态：pending 未开始 / in_progress 进行中 / completed 已完成"
                         },
                         "activeForm": {
                             "type": "string",

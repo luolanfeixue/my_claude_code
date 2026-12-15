@@ -158,22 +158,22 @@ class BackgroundManager:
 BACKGROUND_TOOLS = [
     {
         "name": "background_run",
-        "description": "在后台执行一个 shell 命令。立即返回 task_id，主循环可以继续做别的事。完成后会自动通知。",
+        "description": "在后台线程执行一条 shell 命令，立即返回 8 位 task_id，不阻塞主循环（300 秒超时；完成后自动发通知，完整输出写入日志文件）。用于耗时较长、不需要立即拿结果的命令，如构建、批量处理。不要用于 30 秒内能结束且需要马上看输出的短命令（用 run_shell）。",
         "input_schema": {
             "type": "object",
             "properties": {
-                "cmd": {"type": "string", "description": "要执行的 shell 命令"}
+                "cmd": {"type": "string", "description": "要在后台执行的 shell 命令；最长运行 300 秒"}
             },
             "required": ["cmd"]
         }
     },
     {
         "name": "background_check",
-        "description": "查看后台任务的执行状态和结果摘要。",
+        "description": "查看一个后台任务的状态和结果摘要（status 为 running/completed/failed/timeout，含输出前 500 字符预览和完整日志文件路径）。用于 background_run 之后想确认进度或拿结果时。不要用于启动新任务（用 background_run），也不要用于任务板上的持久任务（用 task_get）。",
         "input_schema": {
             "type": "object",
             "properties": {
-                "task_id": {"type": "string", "description": "后台任务 ID"}
+                "task_id": {"type": "string", "description": "后台任务 ID（8 位字符串，来自 background_run 的返回）"}
             },
             "required": ["task_id"]
         }

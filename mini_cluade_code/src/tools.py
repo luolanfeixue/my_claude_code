@@ -30,43 +30,43 @@ from .memory import MEMORY_TOOLS
 TOOLS = [
     {
         "name": "calculator",
-        "description": "执行数学表达式，例如 '1+2*3'",
+        "description": "计算一个数学表达式并返回结果字符串（如 '1+2*3' 返回 '5'）。用于用户要求算术计算时。不要用于读写文件（用 read_file/write_file）、执行命令（用 run_shell），也不要传入需要变量或函数定义的复杂代码。",
         "input_schema": {
             "type": "object",
-            "properties": {"expr": {"type": "string", "description": "数学表达式"}},
+            "properties": {"expr": {"type": "string", "description": "要计算的数学表达式，如 '1+2*3'；只传纯算术算式"}},
             "required": ["expr"]
         }
     },
     {
         "name": "read_file",
-        "description": "读取文件内容",
+        "description": "读取工作区内一个文本文件的内容（路径限制在工作区内，越界会报错；最多返回 50000 字符，可用 limit 限制行数）。用于需要查看文件内容时。不要用于写入或修改文件（用 write_file）、执行命令（用 run_shell）。",
         "input_schema": {
             "type": "object",
             "properties": {
-                "path": {"type": "string", "description": "文件路径"},
-                "limit": {"type": "integer", "description": "读取行数上限（可选）"}
+                "path": {"type": "string", "description": "文件路径，相对工作区根目录；不允许越出工作区"},
+                "limit": {"type": "integer", "description": "读取行数上限（可选）；不填则读全部，仍受 50000 字符截断"}
             },
             "required": ["path"]
         }
     },
     {
         "name": "write_file",
-        "description": "写入文件内容",
+        "description": "把内容整体写入工作区内的一个文件（覆盖原内容，父目录不存在时自动创建；路径限制在工作区内）。用于创建新文件或整体重写文件时。不要用于读取文件（用 read_file），也不要在只想改一小处时盲目重写整个文件。",
         "input_schema": {
             "type": "object",
             "properties": {
-                "path": {"type": "string", "description": "文件路径"},
-                "content": {"type": "string", "description": "文件内容"}
+                "path": {"type": "string", "description": "文件路径，相对工作区根目录；不允许越出工作区"},
+                "content": {"type": "string", "description": "要写入的完整文件内容（会覆盖原有内容）"}
             },
             "required": ["path", "content"]
         }
     },
     {
         "name": "run_shell",
-        "description": "执行 shell 命令并返回输出",
+        "description": "在工作区内同步执行一条 shell 命令并返回 stdout+stderr（30 秒超时）。用于需要立即拿到结果的短命令，如列目录、跑测试。不要用于耗时可能超过 30 秒的长任务（用 background_run）、读写文件内容（用 read_file/write_file）。",
         "input_schema": {
             "type": "object",
-            "properties": {"cmd": {"type": "string", "description": "shell 命令"}},
+            "properties": {"cmd": {"type": "string", "description": "要执行的 shell 命令，如 'ls -la'；须在 30 秒内结束"}},
             "required": ["cmd"]
         }
     },

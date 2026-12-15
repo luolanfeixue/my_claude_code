@@ -162,59 +162,60 @@ class ProtocolManager:
 PROTOCOL_TOOLS = [
     {
         "name": "request_shutdown",
-        "description": "向某个队友发起优雅关机请求。返回 request_id。",
+        "description": "向一个队友发起优雅关机请求，返回 request_id（请求进入对方邮箱，等对方用 respond_shutdown 回应后才生效）。用于需要队友确认、让它处理完手头工作再退出时。不要用于直接强制关闭（用 shutdown_teammate）。",
         "input_schema": {
             "type": "object",
             "properties": {
-                "name": {"type": "string", "description": "目标队友名字"}
+                "name": {"type": "string", "description": "目标队友名字（须已存在，见 list_teammates）"}
             },
             "required": ["name"]
         }
     },
     {
         "name": "respond_shutdown",
-        "description": "处理关机请求。approve=true 同意关闭，false 拒绝。",
+        "description": "回应一个发给自己的关机请求：approve=true 同意关闭，false 拒绝（把请求状态改为 approved/rejected）。用于收到 shutdown_request 消息、需要表态时。不要用于发起关机（用 request_shutdown），也不要用于审批计划（用 review_plan）。",
         "input_schema": {
             "type": "object",
             "properties": {
-                "request_id": {"type": "string"},
-                "approve": {"type": "boolean"}
+                "request_id": {"type": "string", "description": "关机请求 ID（字符串，来自收到的 shutdown_request 消息或 request_shutdown 的返回）"},
+                "approve": {"type": "boolean", "description": "true 同意关闭自己，false 拒绝关机"}
             },
             "required": ["request_id", "approve"]
         }
     },
     {
         "name": "submit_plan",
-        "description": "提交计划请求 lead 审批。",
+        "description": "提交一份计划，生成 plan_approval 请求并返回 request_id（计划送给 lead 审批，审批结果会以消息回传）。用于动手执行前需要 lead 批准方案时。不要用于审批别人的计划（用 review_plan），也不要用于直接派活（用 send_to_teammate）。",
         "input_schema": {
             "type": "object",
             "properties": {
-                "plan_text": {"type": "string"}
+                "plan_text": {"type": "string", "description": "计划全文，供 lead 审批"}
             },
             "required": ["plan_text"]
         }
     },
     {
         "name": "review_plan",
-        "description": "审批某个 plan_approval 请求。",
+        "description": "审批一个 plan_approval 请求：approve=true 通过，false 驳回（结果和 feedback 会发消息回传给提交者；feedback 为空时只回传 approved/rejected）。用于 lead 收到计划审批请求、需要表态时。不要用于提交计划（用 submit_plan），也不要用于回应关机请求（用 respond_shutdown）。",
         "input_schema": {
             "type": "object",
             "properties": {
-                "request_id": {"type": "string"},
-                "approve": {"type": "boolean"},
-                "feedback": {"type": "string"}
+                "request_id": {"type": "string", "description": "计划审批请求 ID（字符串，来自 submit_plan 的返回或收到的 plan_approval 消息）"},
+                "approve": {"type": "boolean", "description": "true 通过计划，false 驳回"},
+                "feedback": {"type": "string", "description": "审批意见（可选），会原样发给提交者；驳回时建议写明原因"}
             },
             "required": ["request_id", "approve"]
         }
     },
     {
         "name": "list_requests",
-        "description": "列出协议请求，可按状态过滤。",
+        "description": "列出所有协议请求（关机和计划审批），可按状态过滤。用于查看有哪些待处理/已处理的请求、查找 request_id 时。不要用于查看任务板（用 task_list），也不要用于查看团队名册（用 list_teammates）。",
         "input_schema": {
             "type": "object",
             "properties": {
-                "status": {"type": "string", "enum": ["pending", "approved", "rejected", "expired"]}
-            }
+                "status": {"type": "string", "enum": ["pending", "approved", "rejected", "expired"], "description": "按状态过滤（可选）：pending 待处理 / approved 已通过 / rejected 已驳回 / expired 已过期；不填列出全部"}
+            },
+            "required": []
         }
     },
 ]

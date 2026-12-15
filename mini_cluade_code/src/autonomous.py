@@ -286,12 +286,12 @@ class AutonomousTeammate:
 AUTONOMOUS_TOOLS = [
     {
         "name": "spawn_autonomous_teammate",
-        "description": "Spawn 一个能自治认领任务的队友。空闲时会自动扫描任务板并认领。",
+        "description": "创建一个能自治认领任务的持久队友（空闲时自动扫描任务板，认领符合角色的无主任务并执行）。用于希望队友自己找活干、不需要逐个派活时。不要用于只需被动接消息的队友（用 spawn_teammate），也不要用于一次性子任务（用 task）。",
         "input_schema": {
             "type": "object",
             "properties": {
-                "name": {"type": "string"},
-                "role": {"type": "string"},
+                "name": {"type": "string", "description": "队友名字，团队内唯一"},
+                "role": {"type": "string", "description": "队友角色，如 coder/tester"},
                 "prompt": {"type": "string", "description": "初始任务"},
                 "claim_role": {
                     "type": "string",
@@ -303,26 +303,27 @@ AUTONOMOUS_TOOLS = [
     },
     {
         "name": "claim_task",
-        "description": "手动认领一个任务 (非自治认领，source=manual)。",
+        "description": "以 lead 身份手动认领一个无主任务（原子操作：已有 owner 会返回 already claimed；成功后任务变为 in_progress 并记录认领事件）。用于 lead 要亲自做某个任务、防止队友抢走时。不要用于给队友派活（用 task_update 改 owner 或 send_to_teammate），也不要用于查看可认领列表（用 scan_claimable_tasks）。",
         "input_schema": {
             "type": "object",
-            "properties": {"task_id": {"type": "integer"}},
+            "properties": {"task_id": {"type": "integer", "description": "要认领的任务 ID（整数，须无 owner，见 scan_claimable_tasks）"}},
             "required": ["task_id"]
         }
     },
     {
         "name": "scan_claimable_tasks",
-        "description": "扫描可认领的任务列表 (按当前角色过滤)。",
+        "description": "扫描任务板，列出当前可认领的任务（无 owner、未被阻塞、状态 pending；可按角色过滤）。用于认领前先看有哪些活可干时。不要用于实际认领（用 claim_task），也不要用于查看全部任务含已认领的（用 task_list）。",
         "input_schema": {
             "type": "object",
             "properties": {
-                "role": {"type": "string", "description": "过滤角色 (可选)"}
-            }
+                "role": {"type": "string", "description": "按角色过滤（可选），只列出该角色可认领的任务；不填列出全部可认领任务"}
+            },
+            "required": []
         }
     },
     {
         "name": "read_claim_events",
-        "description": "读取认领事件日志。",
-        "input_schema": {"type": "object", "properties": {}}
+        "description": "读取认领事件日志（.tasks/claim_events.jsonl 的全部记录：谁在何时以何种方式认领了哪个任务）。用于排查任务归属、确认认领历史时。不要用于查看任务当前状态（用 task_get），也不要用于认领任务（用 claim_task）。",
+        "input_schema": {"type": "object", "properties": {}, "required": []}
     },
 ]
